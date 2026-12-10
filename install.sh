@@ -380,6 +380,13 @@ fi
 else
   skip_step "Updating Python requirements" 7
 fi
+# glibc 2.41+ (Trixie) refuses to load libvosk.so, which asks for an
+# executable stack it does not need: clear the flag.
+for lib in venv/lib/python*/site-packages/vosk/libvosk.so; do
+  if [ -f "${lib}" ]; then
+    venv/bin/python asr/clear-execstack.py "${lib}"
+  fi
+done
 
 # NLU: no model to train any more, the utterances (*/nlu/intent_*.yaml) are
 # read by nabd when it starts (see nabd/nlu.py).
