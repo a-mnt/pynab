@@ -407,6 +407,16 @@ if [ $trust -ne 1 ]; then
 fi
 
 sudo sed -e "s|/opt/pynab|${root_dir}|g" < nabweb/nginx-site.conf > /tmp/nginx-site.conf
+# Nginx (www-data) serves the static files from the code directory: it must
+# be able to go through the home directory (0700 by default on Trixie).
+dir=${root_dir}
+while [ "${dir}" != "/" ]; do
+  if ! sudo -u www-data test -x "${dir}"; then
+    echo "Allowing Nginx to go through ${dir}"
+    sudo chmod o+x "${dir}"
+  fi
+  dir=$(dirname "${dir}")
+done
 if [ $upgrade -eq 0 ]; then
   if [ ! -e '/etc/nginx/sites-enabled/pynab' ]; then
     echo "Installing Nginx configuration file"

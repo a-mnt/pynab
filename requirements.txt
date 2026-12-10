@@ -16,6 +16,8 @@ rpi-ws281x==5.0.0; sys_platform == 'linux' and ('armv6l' in platform_machine or 
 rpi-lgpio==0.6; sys_platform == 'linux' and ('armv6l' in platform_machine or 'armv7l' in platform_machine or 'aarch64' in platform_machine)
 smbus2==0.6.1
 ndef==0.2
+# NFC reader (st25r391x driver), pure Python
+https://github.com/pguyot/pynfcdev/releases/download/v0.7.4/pynfcdev-0.7.4-py3-none-any.whl
 pytz==2026.6
 python-dateutil==2.9.0.post0
 PyYAML==6.0.4
