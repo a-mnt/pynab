@@ -110,7 +110,7 @@ phase1() {
     git gcc make device-tree-compiler swig \
     postgresql libpq-dev python3 python3-venv python3-dev gettext nginx \
     openssl libssl-dev libffi-dev libmpg123-dev libasound2-dev liblgpio-dev \
-    alsa-utils xz-utils avahi-daemon avahi-utils
+    alsa-utils xz-utils avahi-daemon avahi-utils logrotate
   # Compressed swap in memory, unless the system already has one
   if ! swapon --show=NAME --noheadings | grep -q zram; then
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zram-tools

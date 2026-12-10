@@ -54,7 +54,7 @@ Après le redémarrage, suivre la fin de l'installation avec `tail -f /var/log/p
 sudo apt-get install git gcc make device-tree-compiler swig \
   postgresql libpq-dev python3 python3-venv python3-dev gettext nginx \
   openssl libssl-dev libffi-dev libmpg123-dev libasound2-dev liblgpio-dev \
-  alsa-utils xz-utils avahi-daemon avahi-utils
+  alsa-utils xz-utils avahi-daemon avahi-utils logrotate
 ```
 
 2. Code : `git clone -b trixie https://github.com/a-mnt/pynab.git && cd pynab`

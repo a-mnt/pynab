@@ -514,6 +514,7 @@ for service_file in nabd/nabd.socket */*.service ; do
   fi
   sudo mv /tmp/${name} /lib/systemd/system/${name}
   sudo chown root /lib/systemd/system/${name}
+  sudo chmod 644 /lib/systemd/system/${name}
   sudo systemctl enable ${name}
   services_installed=$((services_installed + 1))
   # A new or changed service is (re)started with the others.
@@ -528,6 +529,8 @@ elif [ $upgrade -eq 1 ]; then
   skip_step "Installing service files" 12
 fi
 sudo sed -e "s|/opt/pynab|${root_dir}|g" < nabboot/nabboot.py > /tmp/nabboot.py
+# Not created by default on Raspberry Pi OS Trixie
+sudo mkdir -p /lib/systemd/system-shutdown
 sudo mv /tmp/nabboot.py /lib/systemd/system-shutdown/nabboot.py
 sudo chown root /lib/systemd/system-shutdown/nabboot.py
 sudo chmod +x /lib/systemd/system-shutdown/nabboot.py
@@ -545,8 +548,11 @@ cat > '/tmp/pynab' <<- END
   compress
 }
 END
+sudo mkdir -p /etc/logrotate.d
 sudo mv /tmp/pynab /etc/logrotate.d/pynab
 sudo chown root:root /etc/logrotate.d/pynab
+# logrotate ignores group-writable files (umask 002 on Raspberry Pi OS)
+sudo chmod 644 /etc/logrotate.d/pynab
 
 # advertise rabbit on local network
 if [ ! -f "/etc/avahi/services/pynab.service" ]; then
@@ -565,6 +571,7 @@ if [ ! -f "/etc/avahi/services/pynab.service" ]; then
   </service>
 </service-group>
 END
+  sudo mkdir -p /etc/avahi/services
   sudo mv /tmp/pynab.service /etc/avahi/services/pynab.service
 fi
 if [ ! -f "/etc/avahi/services/nabblocky.service" ]; then
