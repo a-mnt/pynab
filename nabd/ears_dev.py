@@ -3,6 +3,8 @@ import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+from nabcommon import eventloop
+
 from .ears import Ears
 
 
@@ -21,7 +23,7 @@ class EarsDev(Ears):  # pragma: no cover
             try:
                 os.write(ear, b"?")
                 self.fds[i] = ear
-                asyncio.get_event_loop().add_reader(ear, self._do_read, i)
+                eventloop.get_event_loop().add_reader(ear, self._do_read, i)
             except Exception:
                 logging.error(f"ear {i} is apparently broken")
                 os.close(ear)

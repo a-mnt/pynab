@@ -17,7 +17,7 @@ import dateutil.parser
 from lockfile import AlreadyLocked, LockFailed  # type: ignore
 from lockfile.pidlockfile import PIDLockFile  # type: ignore
 
-from nabcommon import hardware, nablogging, network, settings
+from nabcommon import eventloop, hardware, nablogging, network, settings
 from nabcommon.nabservice import NabService
 from nabcommon.typing import (
     Animation,
@@ -1213,7 +1213,7 @@ class Nabd:
             return TAG_APPLICATION_NONE
 
     def run(self):
-        self.loop = asyncio.get_event_loop()
+        self.loop = eventloop.get_event_loop()
         self.nabio.bind_button_event(self.loop, self.button_callback)
         self.nabio.bind_ears_event(self.loop, self.ears_callback)
         self.nabio.bind_rfid_event(self.loop, self.rfid_callback)

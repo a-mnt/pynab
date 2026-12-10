@@ -6,6 +6,8 @@ from enum import Enum
 from threading import Timer
 from typing import Optional
 
+from nabcommon import eventloop
+
 from .rfid import Rfid, TagFlags, TagTechnology
 
 
@@ -38,7 +40,7 @@ class RfidDev(Rfid):  # pragma: no cover
         self.__written_data = None
         if os.path.exists(RfidDev.DEVICE_PATH):
             self.__fd = os.open(RfidDev.DEVICE_PATH, os.O_RDWR)
-            asyncio.get_event_loop().add_reader(self.__fd, self._do_read)
+            eventloop.get_event_loop().add_reader(self.__fd, self._do_read)
         else:
             self.__fd = None
 

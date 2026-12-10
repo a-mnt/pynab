@@ -1,8 +1,27 @@
 import asyncio
 import datetime
 import unittest
+from pathlib import Path
 
 from nabd.nlu import NLU
+
+from .jsgf import Grammar
+
+GRAMMARS = Path(__file__).parents[2] / "asr"
+
+# Grammar rule (asr/nabaztag-grammar-*.jsgf) -> intent
+GRAMMAR_INTENTS = {
+    "weather": "nabweatherd/forecast",
+    "airquality": "nabairqualityd/forecast",
+    "8ball": "nab8balld/8ball",
+    "surprise": "nabsurprised/surprise",
+    "carrot": "nabsurprised/carrot",
+    "autopromo": "nabsurprised/autopromo",
+    "birthday": "nabsurprised/birthday",
+    "taichi": "nabtaichid/taichi",
+    "clock": "nabclockd/clock",
+    "sleep": "nabclockd/sleep",
+}
 
 
 class TestNLU(unittest.TestCase):
@@ -69,3 +88,46 @@ class TestNLU(unittest.TestCase):
             datetime.datetime.now(), "%Y-%m-%d 00:00:00 +00:00"
         )
         self.assertEqual(result["date"], today)
+
+    def test_firstname(self):
+        nlu = NLU("fr_FR")
+        result = self.interpret(nlu, "c'est l'anniversaire d'émile")
+        self.assertEqual(result["intent"], "nabsurprised/birthday")
+        self.assertEqual(result["firstname"], "émile")
+
+    def test_tomorrow(self):
+        nlu = NLU("fr_FR")
+        result = self.interpret(nlu, "quel temps fera-t-il demain")
+        self.assertEqual(result["intent"], "nabweatherd/forecast")
+        tomorrow = datetime.datetime.strftime(
+            datetime.datetime.now() + datetime.timedelta(days=1),
+            "%Y-%m-%d 00:00:00 +00:00",
+        )
+        self.assertEqual(result["date"], tomorrow)
+
+    def test_noise(self):
+        nlu = NLU("fr_FR")
+        for sentence in ("lapin", "euh", "bonjour nabaztag", ""):
+            self.assertIsNone(self.interpret(nlu, sentence), sentence)
+
+    def check_grammar(self, locale, lang):
+        """
+        Every sentence the ASR can recognize is understood.
+        """
+        nlu = NLU(locale)
+        grammar = Grammar(GRAMMARS / f"nabaztag-grammar-{lang}.jsgf")
+        errors = []
+        for rule, intent in GRAMMAR_INTENTS.items():
+            if rule not in grammar.rules:
+                continue
+            for sentence in grammar.expand(rule, 3000):
+                result = nlu._interpret(sentence)
+                if result is None or result["intent"] != intent:
+                    errors.append(f"{sentence} -> {result}")
+        self.assertEqual(errors, [])
+
+    def test_grammar_fr(self):
+        self.check_grammar("fr_FR", "fr")
+
+    def test_grammar_en(self):
+        self.check_grammar("en_US", "en")

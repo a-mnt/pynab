@@ -5,9 +5,14 @@ utterances:
   - tell me a joke
   - make me laugh
   - i love your humor
+  - i love your sense of humor
+  - please tell me a joke
 
 ---
 type: intent
 name: nabsurprised/carrot
 utterances:
   - carrot
+  - do you want a carrot
+  - do you like carrots
+  - would you like a carrot

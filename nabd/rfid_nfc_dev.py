@@ -1,4 +1,3 @@
-import asyncio
 import functools
 import logging
 import os
@@ -6,6 +5,8 @@ from typing import Optional
 
 import ndef  # type: ignore
 import nfcdev
+
+from nabcommon import eventloop
 
 from .rfid import Rfid, TagFlags, TagTechnology
 
@@ -472,7 +473,7 @@ class RfidNFCDev(Rfid):  # pragma: no cover
     def __init__(self):
         self.__callback = None
         if os.path.exists(RfidNFCDev.DEVICE_PATH):
-            loop = asyncio.get_event_loop()
+            loop = eventloop.get_event_loop()
             self.__fsm = nfcdev.NFCDevStateMachine(
                 loop, RfidNFCDev.DEVICE_PATH
             )

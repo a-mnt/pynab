@@ -154,8 +154,36 @@ if [ $makerfaire2018 -eq 1 ]; then
   fi
 fi
 
+# Raspberry Pi OS Bookworm and later: boot partition in /boot/firmware
+if [ -f /boot/firmware/config.txt ]; then
+  boot_config=/boot/firmware/config.txt
+else
+  boot_config=/boot/config.txt
+fi
+
+# Pynab's patches for the drivers (recent kernels), in drivers/NAME.patch.
+# Drop them before git pull, apply them again before building.
+reset_driver_patch() {
+  git checkout -q -- . 2>/dev/null || true
+}
+
+apply_driver_patch() {
+  patch_file="${root_dir}/drivers/${1}.patch"
+  if [ -f "${patch_file}" ]; then
+    if git apply --check "${patch_file}" 2>/dev/null; then
+      echo "Applying Pynab patch to ${1} driver"
+      git apply "${patch_file}"
+    elif git apply --check -R "${patch_file}" 2>/dev/null; then
+      echo "Pynab patch already applied to ${1} driver"
+    else
+      echo "Pynab patch does not apply to ${1} driver (fixed upstream?), building as is"
+    fi
+  fi
+}
+
 build_and_install_driver() {
   driver=${1}
+  apply_driver_patch ${driver}
   for dir in /lib/modules/*/build
   do
     kernel=$(basename $(dirname ${dir}))
@@ -170,8 +198,9 @@ elif [ $upgrade -eq 1 -a $makerfaire2018 -eq 0 -a -d ${inst_dir}/wm8960 ]; then
   echo "Updating sound driver - 2/14" > /tmp/pynab.upgrade
   cd ${inst_dir}/wm8960
   sudo chown -R ${uid}:${gid} .
+  reset_driver_patch
   pull=`git pull`
-  if [ "$pull" != "Already up to date." ]; then
+  if [ "$pull" != "Already up to date." ] || changed '^drivers/wm8960\.patch$'; then
     build_and_install_driver wm8960
     sudo touch /tmp/pynab.upgrade.reboot
   fi
@@ -184,8 +213,9 @@ elif [ $upgrade -eq 1 ]; then
   if [ -d ${inst_dir}/tagtagtag-ears ]; then
     cd ${inst_dir}/tagtagtag-ears
     sudo chown -R ${uid}:${gid} .
+    reset_driver_patch
     pull=`git pull`
-    if [ "$pull" != "Already up to date." ]; then
+    if [ "$pull" != "Already up to date." ] || changed '^drivers/tagtagtag-ears\.patch$'; then
       build_and_install_driver tagtagtag-ears
       sudo touch /tmp/pynab.upgrade.reboot
     fi
@@ -213,8 +243,9 @@ elif [ $upgrade -eq 1 ]; then
   elif [ -d ${inst_dir}/cr14 ]; then
     cd ${inst_dir}/cr14
     sudo chown -R ${uid}:${gid} .
+    reset_driver_patch
     pull=`git pull`
-    if [ "$pull" != "Already up to date." ]; then
+    if [ "$pull" != "Already up to date." ] || changed '^drivers/cr14\.patch$'; then
       build_and_install_driver cr14
       sudo touch /tmp/pynab.upgrade.reboot
     fi
@@ -231,8 +262,9 @@ elif [ $upgrade -eq 1 ]; then
   elif [ -d ${inst_dir}/st25r391x ]; then
     cd ${inst_dir}/st25r391x
     sudo chown -R ${uid}:${gid} .
+    reset_driver_patch
     pull=`git pull`
-    if [ "$pull" != "Already up to date." ]; then
+    if [ "$pull" != "Already up to date." ] || changed '^drivers/st25r391x\.patch$'; then
       build_and_install_driver st25r391x
       sudo touch /tmp/pynab.upgrade.reboot
     fi
@@ -243,7 +275,7 @@ elif [ $upgrade -eq 1 ]; then
     cd ${inst_dir}/st25r391x
     build_and_install_driver st25r391x
     # Disable this driver as it conflicts with cr14 (nabboot will do the switch)
-    sudo sed /boot/config.txt -i -e "s/^dtoverlay=st25r391x/#dtoverlay=st25r391x/"
+    sudo sed ${boot_config} -i -e "s/^dtoverlay=st25r391x/#dtoverlay=st25r391x/"
     # Enable i2c-dev
     grep -q -E "^i2c-dev" /etc/modules || printf "i2c-dev\n" | sudo tee -a /etc/modules
     sudo touch /tmp/pynab.upgrade.reboot
@@ -276,65 +308,44 @@ else
 fi
 
 cd ${inst_dir}
+# Speech recognition models: the Nabaztag Kaldi models (asr/*.tar.xz), used
+# with Vosk (Python package) and laid out the way Vosk expects them.
+# Maker Faire card has no mic, no need to install them.
+asr_dir="/opt/vosk"
+asr_models="kaldi-nabaztag-en-adapt-r20191222 kaldi-nabaztag-fr-adapt-r20200203"
+asr_needed=0
 if [ $makerfaire2018 -eq 0 ]; then
+  for model in ${asr_models}; do
+    if [ ! -d "${asr_dir}/model/${model}" ] || changed "^asr/(${model}\.tar\.xz|vosk-layout\.sh)$"; then
+      asr_needed=1
+    fi
+  done
+fi
+if [ $upgrade -eq 1 -a $asr_needed -eq 0 ]; then
+  skip_step "Updating ASR models" 6
+elif [ $asr_needed -eq 1 ]; then
   if [ $upgrade -eq 1 ]; then
     echo "Updating ASR models - 6/14" > /tmp/pynab.upgrade
   fi
-
-  # Maker Faire card has no mic, no need to install Kaldi
-  kaldi_release="e4940d045"
-  kaldi_dir="/opt/kaldi"; kaldi_pkgconfig="/usr/lib/pkgconfig/kaldi-asr.pc"
-  if [[ -f "${kaldi_pkgconfig}" && "$(grep -c ${kaldi_release} ${kaldi_pkgconfig})" -eq 0 ]]; then
-     # Installed Kaldi does not match needed version: remove it
-     sudo rm -rf "${kaldi_dir}"
+  # Kaldi binaries of previous versions are no longer used
+  if [ -d /opt/kaldi ]; then
+    echo "Removing previous Kaldi installation"
+    sudo rm -rf /opt/kaldi /usr/lib/pkgconfig/kaldi-asr.pc
   fi
-  if [ ! -d "${kaldi_dir}" ]; then
-    kaldi_platform=$(. /etc/os-release && echo "$ID$VERSION_ID-`uname -m`")
-    if [ "${kaldi_platform}" = "debian11-armv7l" ]; then
-      # (nasty) DietPi patch: debian11 version not available for armv7l
-      kaldi_platform="raspbian11-armv7l"
-    fi
-    # When running in 32 bits mode, maintain Pi Zero compatibility
-    if [ "${kaldi_platform}" = "raspbian10-armv7l" ]; then
-      kaldi_platform="raspbian10-armv6l"
-    fi
-    if [ "${kaldi_platform}" = "raspbian11-armv7l" ]; then
-      kaldi_platform="raspbian11-armv6l"
-    fi
-    echo "Installing precompiled ${kaldi_platform} Kaldi into ${kaldi_dir}"
-    kaldi_archive="${kaldi_release}/kaldi-${kaldi_release}-linux_${kaldi_platform}.tar.xz"
-    wget -O - -q https://github.com/pguyot/kaldi/releases/download/${kaldi_archive} | sudo tar xJ -C /
-    sudo ldconfig
-
-    # Fix upgrade of py-kaldi-asr
-    pushd ${root_dir}
-    if [[ -f venv/lib/python3.7/site-packages/kaldiasr/nnet3.cpython-37m-arm-linux-gnueabihf.so && "$(grep -c ZN3fst8internal14DenseSymbolMapD1Ev venv/lib/python3.7/site-packages/kaldiasr/nnet3.cpython-37m-arm-linux-gnueabihf.so)" -ne 0 ]]; then
-        echo "Removing incompatible py-kaldi-asr package"
-        venv/bin/pip uninstall -y py-kaldi-asr
-    fi
-    popd
-  fi
-
-  sudo mkdir -p "${kaldi_dir}/model"
-
-  if [ ! -d "${kaldi_dir}/model/kaldi-nabaztag-en-adapt-r20191222" ]; then
-    echo "Installing Kaldi model for English"
-    sudo tar xJf ${root_dir}/asr/kaldi-nabaztag-en-adapt-r20191222.tar.xz -C ${kaldi_dir}/model/
-  fi
-
-  if [ ! -d "${kaldi_dir}/model/kaldi-nabaztag-fr-adapt-r20200203" ]; then
-    echo "Installing Kaldi model for French"
-    sudo tar xJf ${root_dir}/asr/kaldi-nabaztag-fr-adapt-r20200203.tar.xz -C ${kaldi_dir}/model/
-  fi
+  sudo mkdir -p "${asr_dir}/kaldi" "${asr_dir}/model"
+  for model in ${asr_models}; do
+    echo "Installing ASR model ${model}"
+    sudo rm -rf "${asr_dir}/kaldi/${model}" "${asr_dir}/model/${model}"
+    sudo tar xJf ${root_dir}/asr/${model}.tar.xz -C ${asr_dir}/kaldi/
+    sudo sh ${root_dir}/asr/vosk-layout.sh "${asr_dir}/kaldi/${model}" "${asr_dir}/model/${model}"
+  done
 fi
 
 cd ${root_dir}
-if [ -x "$(command -v python3.9)" ] ; then
-  py_ver=3.9
-elif [ -x "$(command -v python3.7)" ] ; then
-  py_ver=3.7
-else
-  echo "Please install Python 3.7 or 3.9 (you might need to upgrade your Linux distribution)"
+# Python of the distribution (3.13 on Raspberry Pi OS Trixie)
+py_ver=`python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true`
+if [ -z "${py_ver}" ] || ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  echo "Please install Python 3.11 or later (Raspberry Pi OS Bookworm or Trixie)"
   exit 1
 fi
 python=python${py_ver}
@@ -351,7 +362,7 @@ if [ ! -d "venv" ]; then
 fi
 
 requirements_changed=0
-if [ $venv_created -eq 1 ] || changed '^requirements\.txt$'; then
+if [ $venv_created -eq 1 ] || changed '^requirements(-dev)?\.txt$'; then
   requirements_changed=1
 fi
 
@@ -363,47 +374,19 @@ fi
 # Start with wheel which is required to compile some of the other requirements
 venv/bin/pip install --no-cache-dir wheel
 venv/bin/pip install --no-cache-dir -r requirements.txt
+if [ $test -eq 1 ]; then
+  venv/bin/pip install --no-cache-dir -r requirements-dev.txt
+fi
 else
   skip_step "Updating Python requirements" 7
 fi
 
-nlu_needed=1
-if [ $requirements_changed -eq 0 -a -d nabd/nlu/engine_en -a -d nabd/nlu/engine_fr ] && ! changed '(^|/)nlu/'; then
-  nlu_needed=0
-fi
-if [ $upgrade -eq 1 -a $nlu_needed -eq 0 ]; then
+# NLU: no model to train any more, the utterances (*/nlu/intent_*.yaml) are
+# read by nabd when it starts (see nabd/nlu.py).
+if [ $upgrade -eq 1 ]; then
   skip_step "Updating NLU models" 8
-elif [ $makerfaire2018 -eq 0 ]; then
-  if [ $upgrade -eq 1 ]; then
-    echo "Updating NLU models - 8/14" > /tmp/pynab.upgrade
-  fi
-
-  # maker faire card has no mic, no need to install snips
-  if [ ! -d "venv/lib/${python}/site-packages/snips_nlu_fr" ]; then
-    echo "Downloading Snips NLU models for French"
-    venv/bin/python -m snips_nlu download fr
-  fi
-
-  if [ ! -d "venv/lib/${python}/site-packages/snips_nlu_en" ]; then
-    echo "Downloading Snips NLU models for English"
-    venv/bin/python -m snips_nlu download en
-  fi
-
-  echo "Compiling Snips datasets"
-  mkdir -p nabd/nlu
-  venv/bin/python -m snips_nlu generate-dataset en */nlu/intent_en.yaml > nabd/nlu/nlu_dataset_en.json
-  venv/bin/python -m snips_nlu generate-dataset fr */nlu/intent_fr.yaml > nabd/nlu/nlu_dataset_fr.json
-
-  echo "Persisting Snips engines"
-  if [ -d nabd/nlu/engine_en ]; then
-    rm -rf nabd/nlu/engine_en
-  fi
-  venv/bin/snips-nlu train nabd/nlu/nlu_dataset_en.json nabd/nlu/engine_en
-  if [ -d nabd/nlu/engine_fr ]; then
-    rm -rf nabd/nlu/engine_fr
-  fi
-  venv/bin/snips-nlu train nabd/nlu/nlu_dataset_fr.json nabd/nlu/engine_fr
 fi
+rm -rf nabd/nlu/engine_en nabd/nlu/engine_fr nabd/nlu/nlu_dataset_en.json nabd/nlu/nlu_dataset_fr.json
 
 trust=`sudo grep local /etc/postgresql/*/main/pg_hba.conf | grep -cE '^local +all +all +trust' || echo -n ''`
 if [ $trust -ne 1 ]; then

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import traceback
 
+from nabcommon import eventloop
 from nabcommon.nabservice import NabService
 
 from .button_virtual import ButtonVirtual
@@ -21,7 +22,7 @@ class NabIOVirtual(NabIO):
     def __init__(self):
         super().__init__()
         self.virtual_clients = set()
-        self.loop = asyncio.get_event_loop()
+        self.loop = eventloop.get_event_loop()
         self.loop.create_task(
             asyncio.start_server(
                 self.virtual_loop, NabService.HOST, NabService.PORT_NUMBER + 1

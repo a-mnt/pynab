@@ -1,6 +1,4 @@
 import os
-import platform
-import sys
 import unittest
 
 import pytest
@@ -9,10 +7,8 @@ from nabd.asr import ASR
 
 
 @pytest.mark.skipif(
-    "CI" in os.environ
-    and sys.platform == "linux"
-    and "x86_64" in platform.machine(),
-    reason="Kaldi currently crashes in GitHub CI",
+    not os.path.isdir(ASR.MODELS_DIR),
+    reason="ASR models are not installed (install.sh)",
 )
 class TestASR(unittest.TestCase):
     def test_get_model(self):

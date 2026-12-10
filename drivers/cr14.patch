@@ -1,0 +1,81 @@
+diff --git a/Makefile b/Makefile
+index d1dec54..31a5295 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,5 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ KERNELRELEASE ?= $(shell uname -r)
++# Raspberry Pi OS Bookworm and later: boot partition in /boot/firmware
++BOOT_DIR := $(if $(wildcard /boot/firmware/config.txt),/boot/firmware,/boot)
+ 
+ obj-m += cr14.o
+ dtbo-y += cr14.dtbo
+@@ -31,10 +33,10 @@ install: cr14.ko cr14.dtbo
+ 	install -o root -m 755 -d /lib/modules/$(KERNELRELEASE)/kernel/input/misc/
+ 	install -o root -m 644 cr14.ko /lib/modules/$(KERNELRELEASE)/kernel/input/misc/
+ 	depmod -a $(KERNELRELEASE)
+-	install -o root -m 644 cr14.dtbo /boot/overlays/
+-	sed /boot/config.txt -i -e "s/^#dtparam=i2c_arm=on/dtparam=i2c_arm=on/"
+-	grep -q -E "^dtparam=i2c_arm=on" /boot/config.txt || printf "dtparam=i2c_arm=on\n" >> /boot/config.txt
+-	sed /boot/config.txt -i -e "s/^#dtoverlay=cr14/dtoverlay=cr14/"
+-	grep -q -E "^dtoverlay=cr14" /boot/config.txt || printf "dtoverlay=cr14\n" >> /boot/config.txt
++	install -o root -m 644 cr14.dtbo $(BOOT_DIR)/overlays/
++	sed $(BOOT_DIR)/config.txt -i -e "s/^#dtparam=i2c_arm=on/dtparam=i2c_arm=on/"
++	grep -q -E "^dtparam=i2c_arm=on" $(BOOT_DIR)/config.txt || printf "dtparam=i2c_arm=on\n" >> $(BOOT_DIR)/config.txt
++	sed $(BOOT_DIR)/config.txt -i -e "s/^#dtoverlay=cr14/dtoverlay=cr14/"
++	grep -q -E "^dtoverlay=cr14" $(BOOT_DIR)/config.txt || printf "dtoverlay=cr14\n" >> $(BOOT_DIR)/config.txt
+ 
+ .PHONY: all clean install
+diff --git a/cr14.c b/cr14.c
+index 9d9e184..57c2a49 100644
+--- a/cr14.c
++++ b/cr14.c
+@@ -9,6 +9,16 @@
+ #include <linux/kernel.h>
+ #include <linux/platform_device.h>
+ #include <linux/of_device.h>
++/* Compatibility with recent kernels (Raspberry Pi OS Trixie, 6.12+) */
++#include <linux/version.h>
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 2, 0)
++#define timer_delete_sync del_timer_sync
++#endif
++#ifndef from_timer
++#define from_timer(var, callback_timer, timer_fieldname) \
++	container_of(callback_timer, typeof(*var), timer_fieldname)
++#endif
++
+ #include <linux/fs.h>
+ #include <linux/cdev.h>
+ #include <linux/interrupt.h>
+@@ -835,19 +845,19 @@ static void cr14_polling_timer_cb(struct timer_list *t)
+ 
+ static void restart_polling_timer(struct cr14_i2c_data *priv)
+ {
+-	del_timer_sync(&priv->polling_timer);
++	timer_delete_sync(&priv->polling_timer);
+ 	mod_timer(&priv->polling_timer,
+ 		  jiffies + HZ / POLLING_TIMEOUT_SECS_DIV);
+ }
+ 
+ static void stop_polling_timer(struct cr14_i2c_data *priv)
+ {
+-	del_timer_sync(&priv->polling_timer);
++	timer_delete_sync(&priv->polling_timer);
+ }
+ 
+ static void trigger_polling_work(struct cr14_i2c_data *priv)
+ {
+-	del_timer_sync(&priv->polling_timer);
++	timer_delete_sync(&priv->polling_timer);
+ 	if (priv->opened) {
+ 		schedule_work(&priv->polling_work);
+ 	}
+@@ -1239,7 +1249,7 @@ static void cr14_i2c_remove(struct i2c_client *client)
+ 		unregister_chrdev_region(priv->chrdev, 2);
+ 	}
+ 
+-	del_timer_sync(&priv->polling_timer);
++	timer_delete_sync(&priv->polling_timer);
+ 	cancel_work_sync(&priv->polling_work);
+ 
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)

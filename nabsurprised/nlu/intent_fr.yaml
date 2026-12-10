@@ -353,6 +353,10 @@ values:
   - yvette
   - yvonne
   - zélie
+  - inès
+  - iskander
+  - ivor
+  - oskar
 ---
 type: intent
 name: nabsurprised/birthday

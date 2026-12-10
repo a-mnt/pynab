@@ -20,67 +20,54 @@ Les [releases](https://github.com/nabaztag2018/pynab/releases) sont des images d
 
 Les releases actuelles (>0.7.x) ne fonctionnent pas sur les cartes 2018 (cf [#44](https://github.com/nabaztag2018/pynab/issues/44)).
 
-## Installation sur Raspberry Pi OS ou DietPi (pour développeurs!)
+## Installation sur Raspberry Pi OS Trixie (pour développeurs!)
 
-### 0. S'assurer que le système est bien à jour
+Prévu pour un Raspberry Pi Zero 2 W avec **Raspberry Pi OS Lite 32 bits (Trixie, Debian 13, Python 3.13)**. Le 32 bits est recommandé : le Zero 2 n'a que 512 Mo de mémoire.
 
-Le script d'installation requiert une version basée sur Debian 11 (Bullseye), avec Python 3.9.
+### 0. Préparer la carte SD
 
-Debian 10 (Buster), avec Python 3.7 ([Raspberry Pi OS Legacy](https://www.raspberrypi.com/software/operating-systems/#raspberry-pi-os-legacy)), est aussi supporté.
+Avec Raspberry Pi Imager : *Raspberry Pi OS (other)* → *Raspberry Pi OS Lite (32-bit)*, et dans les réglages : nom d'hôte, utilisateur (n'importe lequel), Wi-Fi, SSH. Puis se connecter en SSH. La mise à jour du système est faite par `bootstrap.sh`.
 
-Il est nécessaire que les 'kernel headers' installés via `apt-get` correspondent à la version installée du noyau.
+### 1. Tout installer avec `bootstrap.sh`
 
-```sh
-sudo apt-get update
-sudo apt-get upgrade
-```
-
-### 1. Configurer les pilotes pour le son, les oreilles et le lecteur RFID et redémarrer.
-
-- Son : le pilote dépend de votre carte TagTagTag:
-   - Carte Maker Faire 2018 : [pilote HiFiBerry](https://web.archive.org/web/20170914003528/support.hifiberry.com/hc/en-us/articles/205377651-Configuring-Linux-4-x-or-higher)
-   - Carte Ulule 2019 : [pilote WM8960 - branche tagtagtag-sound](https://github.com/pguyot/wm8960/tree/tagtagtag-sound)
-
- - Oreilles : [pilote tagtagtag-ears](https://github.com/pguyot/tagtagtag-ears)
-
- - Lecteur RFID :
-   - [pilote CR14](https://github.com/pguyot/cr14) (Nabaztag:tag uniquement, non requis sur les Nabaztag, mais installé par les mises à jour)
-   - [pilote st25r391x](https://github.com/pguyot/st25r391x) (carte NFC 2022 pour Nabaztag & Nabaztag:tag)
-
-Les 'kernel headers' sont nécessaires pour la compilation des pilotes:
-```sh
-sudo apt-get install gcc make raspberrypi-kernel-headers
-```
-
-### 2. Installer PostgreSQL et les paquets requis
+Le script fonctionne quel que soit le nom d'utilisateur (Pynab est installé dans `~/pynab`). Il installe les paquets, récupère le code, installe les pilotes, redémarre, puis termine l'installation tout seul après le redémarrage.
 
 ```sh
-sudo apt-get install postgresql libpq-dev git python3 python3-venv python3-dev gettext nginx openssl libssl-dev libffi-dev libmpg123-dev libasound2-dev libatlas-base-dev libgfortran5 libopenblas-dev liblapack-dev zram-tools
-```
-Sur DietPi les paquets suivants sont aussi nécessaires:
-```sh
-sudo apt-get install alsa-utils xz-utils avahi-daemon
+curl -fsSL https://raw.githubusercontent.com/a-mnt/pynab/trixie/bootstrap.sh -o bootstrap.sh
+bash bootstrap.sh --hostname auto
 ```
 
-### 3. Récupérer le code
+Nom du lapin sur le réseau :
+- sans option : nom choisi dans Raspberry Pi Imager, inchangé ;
+- `--hostname auto` : `nabaztag.local`, ou `nabaztag2.local`, `nabaztag3.local`… si le nom est déjà pris par un autre lapin ;
+- `--hostname nabaztag2` : ce nom.
 
-```sh
-git clone https://github.com/nabaztag2018/pynab.git
-cd pynab
-```
+Pour les cartes de la Maker Faire 2018 : `--makerfaire2018`.
 
-### 4. Lancer le script d'installation
-Ce script fait le reste, notamment l'installation et le démarrage des services via `systemd`.
+Après le redémarrage, suivre la fin de l'installation avec `tail -f /var/log/pynab-bootstrap.log`. L'interface web est ensuite sur `http://<nom>.local/`.
 
-```sh
-bash install.sh
-```
+### Installation pas à pas (alternative)
 
-ou, pour les cartes de la Maker Faire 2018 :
+1. Paquets :
 
 ```sh
-bash install.sh --makerfaire2018
+sudo apt-get install git gcc make device-tree-compiler swig \
+  postgresql libpq-dev python3 python3-venv python3-dev gettext nginx \
+  openssl libssl-dev libffi-dev libmpg123-dev libasound2-dev liblgpio-dev \
+  alsa-utils xz-utils avahi-daemon avahi-utils
 ```
+
+2. Code : `git clone -b trixie https://github.com/a-mnt/pynab.git && cd pynab`
+3. Pilotes ([wm8960 - branche tagtagtag-sound](https://github.com/pguyot/wm8960/tree/tagtagtag-sound), [tagtagtag-ears](https://github.com/pguyot/tagtagtag-ears), [cr14](https://github.com/pguyot/cr14), [st25r391x](https://github.com/pguyot/st25r391x), avec les correctifs de `drivers/*.patch` pour les noyaux 6.12+) : `bash drivers/install.sh`, puis `sudo reboot`
+4. Pynab : `bash install.sh` (ou `bash install.sh --makerfaire2018`)
+
+### Différences avec les versions Buster/Bullseye
+
+- Reconnaissance vocale : [Vosk](https://alphacephei.com/vosk/) remplace Kaldi + py-kaldi-asr, avec les mêmes modèles Nabaztag (`asr/*.tar.xz`, réorganisés par `asr/vosk-layout.sh` dans `/opt/vosk/model`).
+- Compréhension des commandes : Snips NLU (qui ne s'installe plus) est remplacé par `nabd/nlu.py`, qui compare la phrase reconnue aux exemples des services (`*/nlu/intent_*.yaml`). Plus de modèle à entraîner : modifier les fichiers YAML suffit. Le test `nabd/tests/nlu_test.py` vérifie que toutes les phrases de la grammaire (`asr/nabaztag-grammar-*.jsgf`) sont comprises.
+- Bouton : `rpi-lgpio` remplace `RPi.GPIO`, qui ne détecte plus les appuis avec les noyaux 6.6+.
+- Configuration du démarrage dans `/boot/firmware/config.txt`.
+- Outils de développement et de test séparés : `requirements-dev.txt` (installés par `bash install.sh test`).
 
 ## Mise à jour
 

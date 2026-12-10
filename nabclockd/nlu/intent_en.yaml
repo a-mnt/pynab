@@ -6,6 +6,8 @@ utterances:
   - give me the time
   - what time is it
   - do you have the time
+  - is it time
+  - could you please could you give me the time
 
 ---
 type: intent

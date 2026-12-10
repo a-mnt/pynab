@@ -9,3 +9,11 @@ utterances:
   - what will be the weather [date:snips/datetime](tomorrow morning)
   - tell me if it is going to rain [date:snips/datetime](this afternoon) please
   - what's the weather like [date:snips/datetime](today)
+  - weather
+  - weather forecast [date:snips/datetime](tomorrow)
+  - is it raining [date:snips/datetime](today)
+  - what kind of weather will we have
+  - will it rain
+  - will it be cold
+  - tell me if it is going to snow
+  - please give me the weather forecast for [date:snips/datetime](tomorrow)

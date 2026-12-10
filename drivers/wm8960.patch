@@ -1,0 +1,43 @@
+diff --git a/Makefile b/Makefile
+index 8dfb09c..0cbd387 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,5 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ KERNELRELEASE ?= $(shell uname -r)
++# Raspberry Pi OS Bookworm and later: boot partition in /boot/firmware
++BOOT_DIR := $(if $(wildcard /boot/firmware/config.txt),/boot/firmware,/boot)
+ 
+ snd-soc-wm8960-objs := wm8960.o
+ obj-m += snd-soc-wm8960.o
+@@ -52,7 +54,7 @@ install: snd-soc-wm8960.ko snd-soc-max9759.ko snd-soc-volume-gpio.ko tagtagtag-s
+ 	install -o root -m 644 snd-soc-max9759.ko /lib/modules/$(KERNELRELEASE)/kernel/sound/soc/codecs/
+ 	install -o root -m 644 snd-soc-volume-gpio.ko /lib/modules/$(KERNELRELEASE)/kernel/sound/soc/codecs/
+ 	depmod -a $(KERNELRELEASE)
+-	install -o root -m 644 tagtagtag-sound.dtbo /boot/overlays/
++	install -o root -m 644 tagtagtag-sound.dtbo $(BOOT_DIR)/overlays/
+ 	sed $(BOOT_CONFIG) -i -e "s/^#dtparam=i2c_arm=on/dtparam=i2c_arm=on/"
+ 	grep -q -E "^dtparam=i2c_arm=on" $(BOOT_CONFIG) || printf "dtparam=i2c_arm=on\n" >> $(BOOT_CONFIG)
+ 	sed $(BOOT_CONFIG) -i -e "s/^#dtoverlay=i2s-mmap/dtoverlay=i2s-mmap/"
+diff --git a/wm8960.c b/wm8960.c
+index 22993cf..5ab6e34 100644
+--- a/wm8960.c
++++ b/wm8960.c
+@@ -32,6 +32,17 @@
+ 
+ #include "wm8960.h"
+ 
++/* Renamed in Linux 5.17, old names removed in 6.x */
++#ifndef SND_SOC_DAIFMT_CBM_CFM
++#define SND_SOC_DAIFMT_CBM_CFM SND_SOC_DAIFMT_CBP_CFP
++#endif
++#ifndef SND_SOC_DAIFMT_CBS_CFS
++#define SND_SOC_DAIFMT_CBS_CFS SND_SOC_DAIFMT_CBC_CFC
++#endif
++#ifndef SND_SOC_DAIFMT_MASTER_MASK
++#define SND_SOC_DAIFMT_MASTER_MASK SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK
++#endif
++
+ /* R25 - Power 1 */
+ #define WM8960_VMID_MASK 0x180
+ #define WM8960_VREF      0x40

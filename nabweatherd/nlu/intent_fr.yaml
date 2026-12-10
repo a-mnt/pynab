@@ -15,9 +15,26 @@ utterances:
   - donne-moi les prévisions météos pour [date:snips/datetime](demain)
   - quel temps fait-il [date:snips/datetime](aujourd'hui)
   - est-ce qu'il fera beau [date:snips/datetime](cet après-midi)
-  - va-t-il neiger [date:snips/datetime](aujourd'hui')
+  - va-t-il neiger [date:snips/datetime](aujourd'hui)
   - quelle sera la météo [date:snips/datetime](demain matin)
   - dis-moi s'il va pleuvoir [date:snips/datetime](cet après-midi) s'il-te-plait
   - est-ce qu'il va pleuvoir [date:snips/datetime](aujourd'hui)
   - est-ce qu'il va faire chaud [date:snips/datetime](aujourd'hui)
   - est-ce qu'il y aura des éclaircies [date:snips/datetime](cet après-midi)
+  - les prévisions météo
+  - tu peux me donner les prévisions météo de [date:snips/datetime](demain) s'il-te-plait
+  - dis-moi s'il pleuvra
+  - dis-moi s'il fera chaud
+  - dis-moi s'il fera froid
+  - dis-moi s'il va faire beau
+  - dis-moi s'il y aura des éclaircies
+  - est-ce qu'il pleuvra
+  - est-ce que il fera froid
+  - est-ce qu'il pleut
+  - est-ce qu'il fait froid
+  - est-ce que j'ai besoin d'un pull
+  - quel temps il va faire à l'extérieur
+  - quel temps fera-t-il dehors
+  - va-t-il faire froid
+  - est-ce que il pleuvra
+  - est-ce que tu pourrais me donner les prévisions météo pour [date:snips/datetime](demain)

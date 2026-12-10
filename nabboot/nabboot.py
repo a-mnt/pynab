@@ -85,10 +85,18 @@ def probe_st25r391x():
         return False
 
 
+# Raspberry Pi OS Bookworm and later: boot partition in /boot/firmware
+BOOT_CONFIG = (
+    "/boot/firmware/config.txt"
+    if os.path.exists("/boot/firmware/config.txt")
+    else "/boot/config.txt"
+)
+
+
 def update_config_and_reboot(enabled, disabled):
     modified = False
     needs_enable = True
-    with open("/boot/config.txt", "r") as f:
+    with open(BOOT_CONFIG, "r") as f:
         content = f.readlines()
         for ix in range(0, len(content)):
             line = content[ix]
@@ -102,11 +110,11 @@ def update_config_and_reboot(enabled, disabled):
                 content[ix] = f"#dtoverlay={disabled}\n"
                 modified = True
     if needs_enable:
-        with open("/boot/config.txt", "a") as f:
+        with open(BOOT_CONFIG, "a") as f:
             f.write(f"\ndtoverlay={enabled}\n")
             f.flush()
     elif modified:
-        with open("/boot/config.txt", "w") as f:
+        with open(BOOT_CONFIG, "w") as f:
             f.writelines(content)
             f.flush()
     if needs_enable or modified:

@@ -13,14 +13,16 @@ Engines are installed with apt:
   - mbrola: sudo apt-get install espeak-ng mbrola mbrola-fr1
 """
 
-import audioop
+import array
 import hashlib
 import html
 import logging
+import math
 import os
 import re
 import shutil
 import subprocess  # nosec B404
+import sys
 import tempfile
 import time
 import unicodedata
@@ -180,10 +182,38 @@ def _apply_volume(path: str, volume: int) -> None:
     with wave.open(path, "rb") as f:
         params = f.getparams()
         frames = f.readframes(f.getnframes())
-    frames = audioop.mul(frames, params.sampwidth, factor)
+    frames = _scale_samples(frames, params.sampwidth, factor)
     with wave.open(path, "wb") as f:
         f.setparams(params)
         f.writeframes(frames)
+
+
+def _scale_samples(frames: bytes, width: int, factor: float) -> bytes:
+    """
+    Multiply samples by factor, with clipping (audioop.mul, removed from
+    Python 3.13). 8-bit WAV samples are unsigned, others signed.
+    """
+    typecode = {1: "B", 2: "h", 4: "i"}.get(width)
+    if typecode is None:
+        return frames
+    samples = array.array(typecode)
+    samples.frombytes(frames)
+    if width > 1 and sys.byteorder == "big":
+        samples.byteswap()
+    if width == 1:
+        scaled = [
+            min(255, max(0, math.floor((v - 128) * factor) + 128))
+            for v in samples
+        ]
+    else:
+        top = (1 << (8 * width - 1)) - 1
+        scaled = [
+            min(top, max(-top - 1, math.floor(v * factor))) for v in samples
+        ]
+    result = array.array(typecode, scaled)
+    if width > 1 and sys.byteorder == "big":
+        result.byteswap()
+    return result.tobytes()
 
 
 def _prune_cache() -> None:

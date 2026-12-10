@@ -8,3 +8,9 @@ utterances:
   - quelle est la qualité de l'air [date:snips/datetime](aujourd'hui)
   - est-ce que je peux aller dehors ou c'est trop pollué
   - c'est pas un peu pollué [date:snips/datetime](aujourd'hui)
+  - tu peux me donner la qualité de l'air
+  - taux de CO2
+  - donne-moi le taux de CO2
+  - est-ce que tu pourrais me donner le taux de CO2
+  - quel est le taux de CO2 dehors
+  - quelle est la qualité de l'air à l'extérieur

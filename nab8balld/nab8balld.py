@@ -1,6 +1,7 @@
 import asyncio
 import sys
 
+from nabcommon import eventloop
 from nabcommon.nabservice import NabService
 from nabcommon.typing import NabdPacket
 
@@ -139,7 +140,7 @@ class Nab8Balld(NabService):
 
     def run(self):
         super().connect()
-        self.loop = asyncio.get_event_loop()
+        self.loop = eventloop.get_event_loop()
         self.loop.run_until_complete(self.setup_listener())
         try:
             self.loop.run_forever()

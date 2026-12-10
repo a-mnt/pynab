@@ -114,3 +114,6 @@ tmp/
 
 # Patch files applied with "git apply" are not part of the project
 *.patch
+
+# Pynab patches for the drivers (recent kernels)
+!drivers/*.patch

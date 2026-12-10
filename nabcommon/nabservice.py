@@ -17,6 +17,8 @@ from lockfile import AlreadyLocked, LockFailed  # type: ignore
 from lockfile.pidlockfile import PIDLockFile  # type: ignore
 
 from nabcommon import nablogging, settings
+
+from . import eventloop
 from .typing import NabdPacket
 
 
@@ -106,7 +108,7 @@ class NabService(ABC):
                 self.loop.stop()
 
     def connect(self):
-        self.loop = asyncio.get_event_loop()
+        self.loop = eventloop.get_event_loop()
         self._do_connect(NabService.MAX_RETRY)
         self.loop.create_task(self.client_loop())
 
