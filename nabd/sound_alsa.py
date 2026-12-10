@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.request import urlopen
 
 import alsaaudio  # type: ignore
+import mpg123  # type: ignore
 from mpg123 import Mpg123  # type: ignore
 
 from .cancel import wait_with_cancel_event
@@ -24,6 +25,99 @@ class _Mpg123(Mpg123):
     leaked for every sound played, slowly filling the memory of nabd until
     the rabbit froze after a few days.
     """
+
+    def __init__(self, filename=None, library_path=None):
+        # Same as Mpg123.__init__, with the functions taking a file offset
+        # resolved by _offset_functions().
+        self.handle = None
+        if not self._lib:
+            self._lib = self.init_library(library_path)
+        self._open, self._decode_frame, self._offset_type = (
+            self._offset_functions(self._lib)
+        )
+        self._lib.mpg123_new.restype = ctypes.c_void_p
+        self.c_handle = self._lib.mpg123_new(ctypes.c_char_p(None), None)
+        self.handle = ctypes.c_void_p(self.c_handle)
+        self.is_feed = filename is None
+        self.offset = self._offset_type(0)
+        if self.is_feed:
+            errcode = self._lib.mpg123_open_feed(self.handle)
+            if errcode != mpg123.OK:
+                raise self.OpenFeedException(self.plain_strerror(errcode))
+        else:
+            errcode = self._open(self.handle, filename.encode())
+            if errcode != mpg123.OK:
+                raise self.OpenFileException(self.plain_strerror(errcode))
+
+    @staticmethod
+    def _offset_functions(lib):
+        """
+        mpg123_open and mpg123_decode_frame, whose offsets are off_t.
+
+        On 32-bit Raspberry Pi OS Trixie (64-bit time_t and file offsets),
+        libmpg123 no longer exports them under these names
+        ("undefined symbol: mpg123_open"). libmpg123 1.32+ has a portable
+        API with 64-bit offsets (mpg123_open64...): use it when available,
+        with offsets of the right size (writing a 64-bit offset into a
+        32-bit variable would corrupt the memory).
+        """
+        for suffix, offset_type in (
+            ("64", ctypes.c_int64),  # portable API, libmpg123 1.32+
+            ("_64", ctypes.c_int64),  # large file variants
+            ("", ctypes.c_long),  # off_t
+        ):
+            try:
+                return (
+                    getattr(lib, f"mpg123_open{suffix}"),
+                    getattr(lib, f"mpg123_decode_frame{suffix}"),
+                    offset_type,
+                )
+            except AttributeError:
+                continue
+        raise Mpg123.LibInitializationException(
+            "mpg123_open/mpg123_decode_frame not found in libmpg123"
+        )
+
+    def decode_frame(self):
+        audio = ctypes.c_char_p()
+        done = ctypes.c_size_t(0)
+        errcode = self._decode_frame(
+            self.handle,
+            ctypes.pointer(self.offset),
+            ctypes.pointer(audio),
+            ctypes.pointer(done),
+        )
+        if errcode == mpg123.OK:
+            return ctypes.string_at(audio, done.value)
+        if errcode == mpg123.NEED_MORE:
+            raise self.NeedMoreException(self.plain_strerror(errcode))
+        if errcode == mpg123.NEW_FORMAT:
+            return self.decode_frame()
+        if errcode == mpg123.DONE:
+            raise self.DoneException(self.plain_strerror(errcode))
+        raise self.DecodeException(self.plain_strerror(errcode))
+
+    def iter_frames(self, new_format_callback=None):
+        self.offset = self._offset_type(0)
+        audio = ctypes.c_char_p()
+        done = ctypes.c_size_t(0)
+        while True:
+            errcode = self._decode_frame(
+                self.handle,
+                ctypes.pointer(self.offset),
+                ctypes.pointer(audio),
+                ctypes.pointer(done),
+            )
+            if errcode == mpg123.OK:
+                yield ctypes.string_at(audio, done.value)
+            else:
+                if errcode in (mpg123.NEED_MORE, mpg123.DONE):
+                    break
+                if errcode == mpg123.NEW_FORMAT:
+                    if new_format_callback:
+                        new_format_callback(*self.get_format())
+                    continue
+                raise self.DecodeException(self.plain_strerror(errcode))
 
     def release(self):
         handle = getattr(self, "handle", None)
