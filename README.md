@@ -108,6 +108,8 @@ Voir le [protocole nabd](PROTOCOL.md)
 - `nabmastodond` : démon pour le service mastodon
 - `nabweatherd` : démon pour le service météo
 - `nabiftttd` : démon pour le service IFTTT
+- `nabradio` : démon pour le service radio (webradios pilotées depuis l'interface web, par tag RFID ou en tournant l'oreille droite)
+- `nabwebhook` : démon pour le service webhook (appel d'une URL à la détection d'un tag RFID)
 - `nabweb` : interface web pour la configuration
 
 ## Contribution
